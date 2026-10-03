@@ -635,11 +635,9 @@ class SampleFile extends BuildFile {
       throw new Error("Has no extensions");
     }
 
+    // 去掉官方域名前缀检查，只保留 .js 后缀检查
     for (const url of urls) {
-      if (
-        !url.startsWith("https://extensions.turbowarp.org/") ||
-        !url.endsWith(".js")
-      ) {
+      if (!url.endsWith(".js")) {
         throw new Error(`Invalid extension URL for sample: ${url}`);
       }
     }
@@ -839,6 +837,12 @@ class Builder {
 
     /** @type {Map<string, SampleFile[]>} */
     const samples = new Map();
+
+    // 按 slug 长度从长到短排，避免短 slug 抢长 slug
+    const knownSlugs = Object.keys(extensionFiles).sort(
+      (a, b) => b.length - a.length
+    );
+
     for (const [filename, absolutePath] of await recursiveReadDirectory(
       this.samplesRoot
     )) {
@@ -847,8 +851,37 @@ class Builder {
       }
 
       const file = new SampleFile(absolutePath);
-      for (const url of file.getExtensionURLs()) {
-        const slug = new URL(url).pathname.substring(1).replace(".js", "");
+      const matchedSlugs = new Set();
+
+      // 方式 1：从 sb3 内的 extensionURLs 匹配（优先）
+      try {
+        for (const url of file.getExtensionURLs()) {
+          const slug = new URL(url).pathname.substring(1).replace(".js", "");
+          if (extensionFiles[slug]) {
+            matchedSlugs.add(slug);
+          }
+        }
+      } catch (e) {
+        // sb3 解析失败不致命，继续走方式 2
+      }
+
+      // 方式 2：按文件名前缀匹配（兜底）
+      if (matchedSlugs.size === 0) {
+        const baseName = filename.replace(/\.sb3$/i, "");
+        for (const slug of knownSlugs) {
+          if (
+            baseName === slug ||
+            baseName.startsWith(slug + "-") ||
+            baseName.startsWith(slug + "_") ||
+            baseName.startsWith(slug + ".")
+          ) {
+            matchedSlugs.add(slug);
+            break;
+          }
+        }
+      }
+
+      for (const slug of matchedSlugs) {
         if (samples.has(slug)) {
           samples.get(slug).push(file);
         } else {
