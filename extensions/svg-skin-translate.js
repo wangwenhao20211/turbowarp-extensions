@@ -126,6 +126,8 @@
     constructor() {
       this.translations = {};
       this.currentLang = "zh";
+      // ★ 对齐方式：auto / left / center / right
+      this.textAlign = "auto";
       this._translatedTargets = new Set();
       this._ensurePatched();
     }
@@ -188,6 +190,18 @@
             },
           },
           {
+            opcode: "setTextAlign",
+            blockType: Scratch.BlockType.COMMAND,
+            text: "设置翻译文字对齐 [ALIGN]",
+            arguments: {
+              ALIGN: {
+                type: Scratch.ArgumentType.STRING,
+                menu: "alignMenu",
+                defaultValue: "auto",
+              },
+            },
+          },
+          {
             opcode: "cancelAll",
             blockType: Scratch.BlockType.COMMAND,
             text: "取消所有翻译（还原全部角色和舞台）",
@@ -198,7 +212,23 @@
             blockType: Scratch.BlockType.REPORTER,
             text: "当前语言",
           },
+          {
+            opcode: "getTextAlign",
+            blockType: Scratch.BlockType.REPORTER,
+            text: "当前对齐方式",
+          },
         ],
+        menus: {
+          alignMenu: {
+            acceptReporters: true,
+            items: [
+              { text: "自动（跟随原 SVG）", value: "auto" },
+              { text: "左对齐", value: "left" },
+              { text: "居中", value: "center" },
+              { text: "右对齐", value: "right" },
+            ],
+          },
+        },
       };
     }
 
@@ -229,6 +259,21 @@
       }
     }
 
+    // ★ 新增：设置对齐方式（会重建所有已翻译的皮肤）
+    async setTextAlign(args) {
+      try {
+        const next = Cast.toString(args.ALIGN);
+        if (next === this.textAlign) return;
+        this.textAlign = next;
+        console.log("[SVG Translator] Text align set to:", this.textAlign);
+        // 缓存里的皮肤是按旧对齐方式生成的，必须先销毁再重建
+        this._clearSkins();
+        await this._refreshAll();
+      } catch (e) {
+        console.error("[SVG Translator] setTextAlign failed:", e);
+      }
+    }
+
     cancelAll() {
       try {
         console.log("[SVG Translator] Cancelling all translations");
@@ -249,17 +294,7 @@
           }
         }
 
-        // ★ 关键修复：销毁所有翻译 skin，避免孤儿化
-        for (const skinId of translatedSkins.values()) {
-          try {
-            if (renderer._allSkins && renderer._allSkins[skinId]) {
-              renderer.destroySkin(skinId);
-            }
-          } catch (e) {
-            console.warn("[SVG Translator] destroySkin failed:", e);
-          }
-        }
-        translatedSkins.clear();
+        this._clearSkins();
         originalSvgCache.clear();
         this._translatedTargets = new Set();
 
@@ -273,7 +308,25 @@
       return this.currentLang;
     }
 
+    getTextAlign() {
+      return this.textAlign;
+    }
+
     /* ---------------- 内部工具 ---------------- */
+
+    // ★ 抽出：销毁所有翻译皮肤
+    _clearSkins() {
+      for (const skinId of translatedSkins.values()) {
+        try {
+          if (renderer._allSkins && renderer._allSkins[skinId]) {
+            renderer.destroySkin(skinId);
+          }
+        } catch (e) {
+          console.warn("[SVG Translator] destroySkin failed:", e);
+        }
+      }
+      translatedSkins.clear();
+    }
 
     // ★ 新增：清理其它语言的翻译皮肤
     _evictOtherLanguages() {
@@ -478,18 +531,24 @@
         if (val === undefined) continue;
 
         if (typeof val === "string") {
-          result = result.replace(
-            new RegExp("\\{\\{" + this._escapeRegex(key) + "\\}\\}", "g"),
-            this._escapeXml(val)
-          );
+          if (this.textAlign && this.textAlign !== "auto") {
+            // ★ 用户指定了对齐方式：单行文本也包成 tspan 以便应用 text-anchor
+            result = this._replaceMarkerWithTspans(result, key, [val]);
+          } else {
+            result = result.replace(
+              new RegExp("\\{\\{" + this._escapeRegex(key) + "\\}\\}", "g"),
+              this._escapeXml(val)
+            );
+          }
         } else if (Array.isArray(val)) {
-          result = this._replaceArrayMarker(result, key, val);
+          result = this._replaceMarkerWithTspans(result, key, val);
         }
       }
       return result;
     }
 
-    _replaceArrayMarker(svgText, key, lines) {
+    // ★ 原 _replaceArrayMarker，改名为通用版本（单行/多行都可用）
+    _replaceMarkerWithTspans(svgText, key, lines) {
       const escapedKey = this._escapeRegex(key);
       const re = new RegExp("\\{\\{" + escapedKey + "\\}\\}", "g");
       let out = "";
@@ -518,14 +577,24 @@
       while ((m = re.exec(before)) !== null) attrsList.push(m[2]);
 
       for (const attrs of attrsList.slice(-BACKTRACE_DEPTH)) {
-        const xm = attrs.match(/\sx="([^"]*)"/);
+        const xm = attrs.match(/\sx="([^"]*)"/) || attrs.match(/^x="([^"]*)"/);
         if (xm) x = xm[1];
-        const ym = attrs.match(/\sy="([^"]*)"/);
+        const ym = attrs.match(/\sy="([^"]*)"/) || attrs.match(/^y="([^"]*)"/);
         if (ym) y = ym[1];
         const fm = attrs.match(/font-size\s*[:=]\s*["']?([\d.]+)/);
         if (fm) fontSize = parseFloat(fm[1]);
         const am = attrs.match(/text-anchor\s*[:=]\s*["']?([^"';]+)/);
         if (am) anchor = am[1].trim();
+      }
+
+      // ★ 关键改动：用户手动指定的对齐方式优先于原 SVG 的 text-anchor
+      const alignMap = { left: "start", center: "middle", right: "end" };
+      if (
+        this.textAlign &&
+        this.textAlign !== "auto" &&
+        alignMap[this.textAlign]
+      ) {
+        anchor = alignMap[this.textAlign];
       }
 
       if (x === null) x = "0";
