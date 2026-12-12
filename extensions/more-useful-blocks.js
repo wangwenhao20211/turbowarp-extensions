@@ -1,4 +1,4 @@
-// Name: 更多实用积木
+// Name: 更多实用积木 v1
 // ID: moreusefulblocks
 // Description: 提供更多实用的积木，包括克隆，移动等
 // By: yizhiMC
