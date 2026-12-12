@@ -1,4 +1,4 @@
-// Name: 更多实用积木
+// Name: 更多实用积木 v2
 // ID: superutilsadvanced
 // Description: 提供更多实用的积木，并保证性能
 // By: yizhiMC
@@ -998,3 +998,500 @@
             }
         }
         getReceivedData(args, util) {
+            const thread = util && util.thread;
+            if (thread && Object.prototype.hasOwnProperty.call(thread, DATA_KEY)) {
+                return thread[DATA_KEY];
+            }
+            if (util && util.target) {
+                const v = this._lastData.get(util.target);
+                if (v !== undefined) return v;
+            }
+            return '';
+        }
+        restartProject() {
+            try {
+                const vm = Scratch.vm;
+                if (vm && typeof vm.greenFlag === 'function') {
+                    vm.greenFlag();
+                    return;
+                }
+                if (runtime) {
+                    if (typeof runtime.stopAll === 'function') runtime.stopAll();
+                    if (typeof runtime.greenFlag === 'function') runtime.greenFlag();
+                }
+            } catch (e) {
+                console.warn('[更多积木] 重新运行作品失败:', e);
+            }
+        }
+        _getAllSpriteNames() {
+            const now = Date.now();
+            const cache = this._spriteNameCache;
+            if (cache && cache.version === this._targetsVersion && now - cache.at < 300) {
+                return cache.names;
+            }
+            const set = new Set();
+            const targets = runtime.targets;
+            for (let i = 0; i < targets.length; i++) {
+                const t = targets[i];
+                if (t && !t.isStage && t.sprite && t.sprite.name) set.add(t.sprite.name);
+            }
+            const names = Array.from(set);
+            this._spriteNameSet = set;
+            this._spriteNameCache = { version: this._targetsVersion, at: now, names };
+            return names;
+        }
+        updateSpriteList() {
+            this.spriteNames = this._getAllSpriteNames();
+        }
+        _getSpriteNames() {
+            const names = this._getAllSpriteNames();
+            return names.length ? names.slice() : ['（无角色）'];
+        }
+        getSpriteMenuItems() {
+            const names = this._getAllSpriteNames();
+            if (names.length === 0) return ['本角色'];
+            return ['本角色', ...names];
+        }
+        getCloneSpriteMenuItems() {
+            const names = this._getAllSpriteNames();
+            return names.length > 0 ? names.slice() : ['（无角色）'];
+        }
+        getTargetMenuItems() {
+            const names = this._getAllSpriteNames();
+            if (names.length === 0) return ['没有角色'];
+            return ['没有角色', ...names];
+        }
+        getTouchTargetItems() {
+            const names = this._getAllSpriteNames();
+            return ['鼠标指针', '舞台边缘', '本角色的克隆体', ...names];
+        }
+        _getListNames() {
+            const names = [];
+            const seen = new Set();
+            const collect = (target) => {
+                if (!target || !target.variables) return;
+                const vars = target.variables;
+                for (const id in vars) {
+                    const v = vars[id];
+                    if (v && v.type === 'list' && v.name && !seen.has(v.name)) {
+                        seen.add(v.name);
+                        names.push(v.name);
+                    }
+                }
+            };
+            collect(runtime.getEditingTarget ? runtime.getEditingTarget() : null);
+            collect(runtime.getTargetForStage());
+            return names.length ? names : [{ text: '无列表', value: '（无列表）' }];
+        }
+        _getAllVarWithTeam() {
+            const base = this._getPrivateVarNames();
+            return ['队伍编号', ...base];
+        }
+        _getPrivateVarNames() {
+            const names = [];
+            const seen = new Set();
+            const stage = runtime.getTargetForStage();
+            const global = new Set();
+            if (stage && stage.variables) {
+                const vars = stage.variables;
+                for (const id in vars) {
+                    const v = vars[id];
+                    if (v && v.name && v.type !== 'list') global.add(v.name);
+                }
+            }
+            const targets = runtime.targets;
+            for (let i = 0; i < targets.length; i++) {
+                const t = targets[i];
+                if (!t || t.isStage || !t.variables) continue;
+                const vars = t.variables;
+                for (const id in vars) {
+                    const v = vars[id];
+                    if (!v || !v.name || v.isCloud || v.type === 'list') continue;
+                    if (v.name === TEAM_VAR_NAME) continue;
+                    if (global.has(v.name) || seen.has(v.name)) continue;
+                    seen.add(v.name);
+                    names.push(v.name);
+                }
+            }
+            return names.length ? names : ['（无变量）'];
+        }
+        _findList(name) {
+            if (!name || name === '（无列表）') return null;
+            const cached = this._listCache.get(name);
+            if (cached) {
+                const owner = cached.owner;
+                if (owner && owner.variables && owner.variables[cached.id] === cached.var && cached.var.name === name) {
+                    return cached.var;
+                }
+                this._listCache.delete(name);
+            }
+            const findIn = (target) => {
+                if (!target || !target.variables) return null;
+                const vars = target.variables;
+                for (const id in vars) {
+                    const v = vars[id];
+                    if (v && v.name === name && v.type === 'list') {
+                        this._listCache.set(name, { var: v, owner: target, id });
+                        return v;
+                    }
+                }
+                return null;
+            };
+            const editing = runtime.getEditingTarget ? runtime.getEditingTarget() : null;
+            let found = findIn(editing) || findIn(runtime.getTargetForStage());
+            if (found) return found;
+            const targets = runtime.targets;
+            for (let i = 0; i < targets.length; i++) {
+                found = findIn(targets[i]);
+                if (found) return found;
+            }
+            return null;
+        }
+        _getListValues(name) {
+            const list = this._findList(name);
+            if (!list || !Array.isArray(list.value)) return [];
+            return list.value;
+        }
+        _findListOn(target, name) {
+            if (!name || name === '（无列表）') return null;
+            const vars = target && target.variables;
+            if (vars) {
+                for (const id in vars) {
+                    const v = vars[id];
+                    if (v && v.name === name && v.type === 'list') return v;
+                }
+            }
+            const stage = runtime.getTargetForStage();
+            if (stage && stage !== target && stage.variables) {
+                for (const id in stage.variables) {
+                    const v = stage.variables[id];
+                    if (v && v.name === name && v.type === 'list') return v;
+                }
+            }
+            return this._findList(name);
+        }
+        listStat(args) {
+            const name = args.LIST;
+            if (name === '（无列表）') return 0;
+            const vals = this._getListValues(name);
+            const n = vals.length;
+            if (n === 0) return 0;
+            const wantMax = args.STAT === '最大值';
+            let best = wantMax ? -Infinity : Infinity;
+            for (let i = 0; i < n; i++) {
+                const v = vals[i];
+                let x;
+                if (typeof v === 'number') x = v;
+                else if (v === '' || v === null || v === undefined) continue;
+                else x = +v;
+                if (x !== x) continue;
+                if (wantMax ? x > best : x < best) best = x;
+            }
+            if (best === Infinity || best === -Infinity) return 0;
+            return best;
+        }
+        nthItemContaining(args) {
+            const name = args.LIST;
+            if (name === '（无列表）') return '';
+            const list = this._findList(name);
+            if (!list || !Array.isArray(list.value)) return '';
+            const arr = list.value;
+            const n = arr.length;
+            if (n === 0) return '';
+            const k = Math.round(Cast.toNumber(args.N));
+            if (!(k >= 1)) return '';
+            const needle = Cast.toString(args.TEXT);
+            if (needle === '') return k <= n ? arr[k - 1] : '';
+            const len = needle.length;
+            let numSafe = true;
+            for (let i = 0; i < len; i++) {
+                const c = needle.charCodeAt(i);
+                if (!((c >= 48 && c <= 57) || c === 45 || c === 43 || c === 46 || c === 101 || c === 69 || c === 32)) {
+                    numSafe = false;
+                    break;
+                }
+            }
+            let hits = 0;
+            for (let i = 0; i < n; i++) {
+                const v = arr[i];
+                if (typeof v === 'string') {
+                    if (v.length < len) continue;
+                    if (v.indexOf(needle) !== -1) {
+                        hits++;
+                        if (hits === k) return v;
+                    }
+                    continue;
+                }
+                if (!numSafe) continue;
+                const s = String(v);
+                if (s.length < len) continue;
+                if (s.indexOf(needle) !== -1) {
+                    hits++;
+                    if (hits === k) return v;
+                }
+            }
+            return '';
+        }
+        splitText(args) {
+            const text = Cast.toString(args.TEXT);
+            const sep = Cast.toString(args.SEP);
+            if (!text || !sep) return '';
+            let parts;
+            const memo = this._splitMemo;
+            if (memo.text === text && memo.sep === sep) {
+                parts = memo.parts;
+            } else {
+                parts = text.split(sep);
+                memo.text = text;
+                memo.sep = sep;
+                memo.parts = parts;
+            }
+            const idx = Cast.toNumber(args.IDX) - 1;
+            if (!(idx >= 0) || idx >= parts.length) return '';
+            return parts[idx];
+        }
+        _compare(a, op, b) {
+            switch (op) {
+                case '大于': return Cast.compare(a, b) > 0;
+                case '小于': return Cast.compare(a, b) < 0;
+                case '等于': return Cast.compare(a, b) === 0;
+                case '不等于': return Cast.compare(a, b) !== 0;
+                case '大于等于': return Cast.compare(a, b) >= 0;
+                case '小于等于': return Cast.compare(a, b) <= 0;
+                default: return false;
+            }
+        }
+        moveDir(args, util) {
+            const target = util.target;
+            if (!target || target.isStage) return;
+            const step = Cast.toNumber(args.STEP);
+            const dir = Cast.toNumber(args.DIR);
+            const rad = (90 - dir) * Math.PI / 180;
+            target.setXY(target.x + step * Math.cos(rad), target.y + step * Math.sin(rad));
+        }
+        circleMotion(args, util) {
+            const target = util.target;
+            if (!target || target.isStage) return;
+            const cx = Cast.toNumber(args.CX);
+            const cy = Cast.toNumber(args.CY);
+            const radius = Cast.toNumber(args.R);
+            const dx = target.x - cx;
+            const dy = target.y - cy;
+            let newRad;
+            if (dx === 0 && dy === 0) newRad = 0;
+            else if (args.MODE === 'cw') newRad = Math.atan2(dy, dx) - (Cast.toNumber(args.ANGLE) * Math.PI / 180);
+            else if (args.MODE === 'ccw') newRad = Math.atan2(dy, dx) + (Cast.toNumber(args.ANGLE) * Math.PI / 180);
+            else newRad = (90 - Cast.toNumber(args.ANGLE)) * Math.PI / 180;
+            target.setXY(cx + radius * Math.cos(newRad), cy + radius * Math.sin(newRad));
+        }
+        roundToDecimal(args) {
+            const value = Cast.toNumber(args.NUM);
+            let decimal = Math.round(Cast.toNumber(args.DECIMAL));
+            if (!(decimal === decimal)) return value;
+            decimal = Math.min(15, Math.max(-15, decimal));
+            const multiplier = Math.pow(10, decimal);
+            const result = Math.round(value * multiplier) / multiplier;
+            return result === result ? result : value;
+        }
+        _getSpriteTarget(name) {
+            if (!name) return null;
+            const cached = this._spriteTargetCache.get(name);
+            if (cached && !cached.isDisposed && !cached.isStage && cached.isOriginal !== false &&
+                cached.sprite && cached.sprite.name === name) {
+                return cached;
+            }
+            if (cached) this._spriteTargetCache.delete(name);
+            const targets = runtime.targets;
+            for (let i = 0; i < targets.length; i++) {
+                const t = targets[i];
+                if (!t || t.isStage || t.isDisposed) continue;
+                if (t.isOriginal === false) continue;
+                if (!t.sprite || t.sprite.name !== name) continue;
+                this._spriteTargetCache.set(name, t);
+                return t;
+            }
+            for (let i = 0; i < targets.length; i++) {
+                const t = targets[i];
+                if (!t || t.isStage || t.isDisposed) continue;
+                if (!t.sprite || t.sprite.name !== name) continue;
+                return t;
+            }
+            try {
+                if (typeof runtime.getSpriteTargetByName === 'function') {
+                    return runtime.getSpriteTargetByName(name) || null;
+                }
+            } catch (e) {  }
+            return null;
+        }
+        _getCloneList(spriteName) {
+            if (!spriteName) return EMPTY_LIST;
+            const owner = this._getSpriteTarget(spriteName);
+            const sprite = owner && owner.sprite;
+            if (!sprite || !Array.isArray(sprite.clones)) return EMPTY_LIST;
+            return sprite.clones;
+        }
+        _getSpriteOf(arg, util) {
+            const name = Cast.toString(arg);
+            if (!name || name === '本角色') {
+                const t = util && util.target;
+                return (t && t.sprite) || null;
+            }
+            const owner = this._getSpriteTarget(name);
+            return (owner && owner.sprite) || null;
+        }
+        _isOriginalTarget(target) {
+            if (!target) return false;
+            if (typeof target.isOriginal === 'boolean') return target.isOriginal;
+            const sprite = target.sprite;
+            const clones = sprite && sprite.clones;
+            return !!(clones && clones.length > 0 && clones[0] === target);
+        }
+        isOriginal(_, util) {
+            return this._isOriginalTarget(util && util.target);
+        }
+        getCloneCount(args, util) {
+            const sprite = this._getSpriteOf(args.SPRITE, util);
+            const clones = sprite && sprite.clones;
+            if (!Array.isArray(clones)) return 0;
+            const len = clones.length;
+            if (len === 0) return 0;
+            const first = clones[0];
+            if (first && first.isOriginal !== false) return len - 1;
+            let alive = 0;
+            let originals = 0;
+            for (let i = 0; i < len; i++) {
+                const c = clones[i];
+                if (!c || c.isDisposed) continue;
+                alive++;
+                if (c.isOriginal !== false) originals++;
+            }
+            return alive > originals ? alive - originals : 0;
+        }
+        _findNearestClone(source, targetSpriteName) {
+            if (!source || !targetSpriteName || targetSpriteName === '没有角色') return null;
+            const list = this._getCloneList(targetSpriteName);
+            const sx = source.x;
+            const sy = source.y;
+            let nearest = null;
+            let minDist = Infinity;
+            for (let i = 0; i < list.length; i++) {
+                const c = list[i];
+                if (!c || c === source || c.isDisposed || c.isOriginal !== false) continue;
+                const dx = c.x - sx;
+                const dy = c.y - sy;
+                const d = dx * dx + dy * dy;
+                if (d < minDist) { minDist = d; nearest = c; }
+            }
+            if (!nearest) return null;
+            return { clone: nearest, distance: Math.sqrt(minDist) };
+        }
+        pointTowardsNearestClone(args, util) {
+            if (Cast.toString(args.TARGET) === '没有角色') return;
+            const source = this._resolveSource(args.SPRITE, util);
+            if (!source || source.isStage) return;
+            const result = this._findNearestClone(source, Cast.toString(args.TARGET));
+            if (!result) return;
+            const dx = result.clone.x - source.x;
+            const dy = result.clone.y - source.y;
+            if (dx === 0 && dy === 0) return;
+            source.setDirection(Math.atan2(dx, dy) * 180 / Math.PI);
+        }
+        getNearestCloneInfo(args, util) {
+            const source = this._resolveSource(args.SPRITE, util);
+            const result = this._findNearestClone(source, Cast.toString(args.TARGET));
+            if (!result) return 0;
+            const c = result.clone;
+            switch (args.PROPERTY) {
+                case 'x坐标': return c.x;
+                case 'y坐标': return c.y;
+                case '面向角度': return c.direction;
+                case '距离': return result.distance;
+                case '造型编号': return c.currentCostume + 1;
+                case '大小': return c.size;
+                case '队伍编号': return this._getTargetTeam(c);
+                case '克隆数据': return this._getCloneData(c);
+                default: return 0;
+            }
+        }
+        getDistanceToNearestClone(args, util) {
+            const source = this._resolveSource(args.SPRITE, util);
+            const result = this._findNearestClone(source, Cast.toString(args.TARGET));
+            return result ? result.distance : 999999;
+        }
+        repeatUntil(args, util) {
+            const times = Cast.toNumber(args.TIMES);
+            const frame = util.stackFrame;
+            const thread = util.thread;
+            let entry = null;
+            let count;
+            if (frame) {
+                if (frame.loopCounter === undefined) frame.loopCounter = 0;
+                count = frame.loopCounter;
+            } else if (thread) {
+                const key = typeof thread.peekStack === 'function' ? thread.peekStack() : 'loop';
+                entry = this._loopCounters.get(thread);
+                if (!entry || entry.key !== key) {
+                    entry = { key, count: 0 };
+                    this._loopCounters.set(thread, entry);
+                }
+                count = entry.count;
+            } else {
+                return;
+            }
+            if (count >= times || Cast.toBoolean(args.COND)) {
+                if (frame) frame.loopCounter = 0;
+                else if (entry) entry.count = 0;
+                return;
+            }
+            count++;
+            if (frame) frame.loopCounter = count;
+            else if (entry) entry.count = count;
+            util.startBranch(1, true);
+        }
+        isTouching(args, util) {
+            const source = this._resolveSource(args.SPRITE, util);
+            if (!source || source.isStage || source.isDisposed) return false;
+            const targetName = Cast.toString(args.TARGET);
+            if (targetName === '鼠标指针') return this._touchingMouse(source);
+            if (targetName === '舞台边缘') {
+                try { return !!source.isTouchingEdge(); } catch (e) { return false; }
+            }
+            if (targetName === '本角色的克隆体') {
+                const targets = runtime.targets;
+                const own = source.sprite && source.sprite.name;
+                for (let i = 0; i < targets.length; i++) {
+                    const c = targets[i];
+                    if (!c || c === source || c.isStage || c.isDisposed) continue;
+                    if (!c.sprite || c.sprite.name !== own) continue;
+                    if (this._touch(source, c)) return true;
+                }
+                return false;
+            }
+            const targets = runtime.targets;
+            for (let i = 0; i < targets.length; i++) {
+                const t = targets[i];
+                if (!t || t === source || t.isStage || t.isDisposed) continue;
+                if (!t.sprite || t.sprite.name !== targetName) continue;
+                if (this._touch(source, t)) return true;
+            }
+            return false;
+        }
+        isTouchingMouseNoCover(args, util) {
+            const self = util.target;
+            if (!self || self.isStage || self.visible === false) return false;
+            if (!this._touchingMouse(self)) return false;
+            const renderer = runtime.renderer;
+            if (!renderer || typeof renderer.pick !== 'function' || typeof self.drawableID !== 'number') return true;
+            const point = this._getClientMouse();
+            if (!point) return true;
+            let topId;
+            try { topId = renderer.pick(point.x, point.y); } catch (e) { return true; }
+            if (topId === self.drawableID) return true;
+            const top = this._getTargetByDrawableID(topId);
+            if (!top) return true;
+            if (top.isStage) return true;
+            return false;
+        }
+    }
+    Scratch.extensions.register(new SuperUtilsAdvanced());
+})(Scratch);
