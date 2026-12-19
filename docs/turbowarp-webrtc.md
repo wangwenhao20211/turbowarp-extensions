@@ -256,6 +256,6 @@ WebRTC 是否可用取决于浏览器和网络策略。对于同一网络内的�
 
 本项目使用 **MPL-2.0** 许可证。
 
-- 原作者：Hiroya Kubo（https://github.com/kubohiroya）
-- 中文翻译：wangwenhao20211（https://github.com/wangwenhao20211）
+- 原作者：[Hiroya Kubo](https://github.com/kubohiroya)
+- 中文翻译：[wangwenhao20211](https://github.com/wangwenhao20211)
 - 原项目：https://github.com/kubohiroya/turbowarp-webrtc
