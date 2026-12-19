@@ -67,6 +67,7 @@
       this.peers = new Map();
       this.sequence = 0;
       this.latestMessage = null;
+      this.localName = '玩家';
     }
 
     createPeer(name) {
@@ -154,7 +155,7 @@
           version: 1,
           type: String(type).trim() || 'message',
           payload,
-          sender: 'player',
+          sender: this.localName,
           sequence: ++this.sequence,
           timestamp: Date.now()
         }));
@@ -200,8 +201,9 @@
           { opcode: 'getAnswer', blockType: Scratch.BlockType.REPORTER, text: '玩家 [PEER] 的回应码', arguments: { PEER: { type: Scratch.ArgumentType.STRING, defaultValue: '玩家2' } } },
           { opcode: 'acceptAnswer', blockType: Scratch.BlockType.COMMAND, text: '接受回应码 [CODE] 玩家 [PEER]', arguments: { CODE: { type: Scratch.ArgumentType.STRING, defaultValue: '' }, PEER: { type: Scratch.ArgumentType.STRING, defaultValue: '玩家2' } } },
           { opcode: 'state', blockType: Scratch.BlockType.REPORTER, text: '玩家 [PEER] 的连接状态', arguments: { PEER: { type: Scratch.ArgumentType.STRING, defaultValue: '玩家2' } } },
+          { opcode: 'setName', blockType: Scratch.BlockType.COMMAND, text: '设置我的玩家名称为 [NAME]', arguments: { NAME: { type: Scratch.ArgumentType.STRING, defaultValue: '玩家1' } } },
           { opcode: 'send', blockType: Scratch.BlockType.COMMAND, text: '向玩家 [PEER] 发送类型 [TYPE] 内容 [PAYLOAD]', arguments: { PEER: { type: Scratch.ArgumentType.STRING, defaultValue: '玩家2' }, TYPE: { type: Scratch.ArgumentType.STRING, defaultValue: 'move' }, PAYLOAD: { type: Scratch.ArgumentType.STRING, defaultValue: '{}' } } },
-          { opcode: 'whenReceive', blockType: Scratch.BlockType.HAT, text: '当收到消息类型 [TYPE]', isEdgeActivated: false, arguments: { TYPE: { type: Scratch.ArgumentType.STRING, defaultValue: 'move' } } },
+          { opcode: 'whenReceive', blockType: Scratch.BlockType.EVENT, text: '当收到消息类型 [TYPE]', isEdgeActivated: false, arguments: { TYPE: { type: Scratch.ArgumentType.STRING, defaultValue: 'move' } } },
           { opcode: 'receivedPayload', blockType: Scratch.BlockType.REPORTER, text: '收到的消息内容', arguments: {} },
           { opcode: 'receivedSender', blockType: Scratch.BlockType.REPORTER, text: '消息来自玩家', arguments: {} },
           { opcode: 'receivedPeer', blockType: Scratch.BlockType.REPORTER, text: '消息来自连接', arguments: {} },
@@ -216,6 +218,7 @@
     getAnswer(args) { return this.session.getAnswer(args.PEER); }
     acceptAnswer(args) { return this.session.acceptAnswer(args.PEER, args.CODE); }
     state(args) { return this.session.state(args.PEER); }
+    setName(args) { this.session.localName = String(args.NAME).trim() || '玩家'; }
     send(args) { return this.session.send(String(args.PEER).trim() || 'peer', args.TYPE, args.PAYLOAD); }
     receivedPayload(_args, util) { return JSON.stringify(this.messageFor(util)?.payload ?? ''); }
     receivedSender(_args, util) { return this.messageFor(util)?.sender || ''; }
