@@ -87,7 +87,7 @@
           { urls: 'stun:stun.cloudflare.com:3478' }
         ]
       });
-      const record = { connection, channel: null, offer: '', answer: '' };
+      const record = { connection, channel: null, offer: '', answer: '', queue: [] };
       connection.ondatachannel = event => this.attachChannel(record, event.channel);
       this.peers.set(name, record);
       return record;
@@ -99,6 +99,11 @@
         return;
       }
       record.channel = channel;
+      channel.onopen = () => {
+        while (record.queue.length && channel.readyState === 'open') {
+          channel.send(record.queue.shift());
+        }
+      };
       channel.onmessage = event => {
         let message;
         try {
@@ -160,20 +165,30 @@
       const payloadTextValue = String(payloadText);
       let payload;
       try { payload = JSON.parse(payloadTextValue); } catch { payload = payloadTextValue; }
-      let sent = false;
+      const message = JSON.stringify({
+        version: 1,
+        type: String(type).trim() || 'message',
+        payload,
+        sender: this.localName,
+        sequence: ++this.sequence,
+        timestamp: Date.now()
+      });
+      let queued = false;
       for (const record of targets) {
-        if (!record?.channel || record.channel.readyState !== 'open') continue;
-        record.channel.send(JSON.stringify({
-          version: 1,
-          type: String(type).trim() || 'message',
-          payload,
-          sender: this.localName,
-          sequence: ++this.sequence,
-          timestamp: Date.now()
-        }));
-        sent = true;
+        if (!record) continue;
+        const state = record.connection.connectionState;
+        if (state === 'failed' || state === 'closed' || state === 'disconnected') continue;
+        if (record.channel?.readyState === 'open') {
+          record.channel.send(message);
+          queued = true;
+        } else {
+          // Keep messages sent during ICE/DataChannel setup and flush on channel open.
+          if (record.queue.length >= 256) record.queue.shift();
+          record.queue.push(message);
+          queued = true;
+        }
       }
-      if (!sent) throw new Error('没有可发送消息的已连接对端。');
+      if (!queued) throw new Error('没有可用的连接。请先建立连接并确认连接状态。');
     }
 
     state(name) {
