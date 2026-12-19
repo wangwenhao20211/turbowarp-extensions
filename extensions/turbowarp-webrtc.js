@@ -1827,7 +1827,7 @@ var WebRtcManualPairingExtension = class {
 			id: extensionConfig.id,
 			docsURI: "https://kubohiroya.github.io/turbowarp-webrtc/",
 			blockIconURI: extensionConfig.blockIconURI,
-			name: Scratch.translate(block_definitions_default.extensionName),
+			name: block_definitions_default.extensionName,
 			blocks: blockDefinitions.map((block) => this.toScratchBlock(block)),
 			menus: block_definitions_default.menus
 		};
@@ -2008,7 +2008,7 @@ var WebRtcManualPairingExtension = class {
 		return {
 			opcode: block.opcode,
 			blockType: Scratch.BlockType[block.blockType],
-			text: Scratch.translate(block.text),
+			text: block.text,
 			...block.isEdgeActivated === void 0 ? {} : { isEdgeActivated: block.isEdgeActivated },
 			arguments: Object.fromEntries(Object.entries(block.arguments).map(([name, argument]) => [name, {
 				type: Scratch.ArgumentType[argument.type],
