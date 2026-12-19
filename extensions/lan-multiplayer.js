@@ -42,11 +42,18 @@
 
   function waitForIce(connection) {
     if (connection.iceGatheringState === 'complete') return Promise.resolve();
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
       let finished = false;
+      const timer = setTimeout(() => {
+        if (finished) return;
+        finished = true;
+        connection.removeEventListener('icegatheringstatechange', check);
+        reject(new Error('等待网络候选地址超时，请检查网络后重试。'));
+      }, 30000);
       const done = () => {
         if (finished) return;
         finished = true;
+        clearTimeout(timer);
         connection.removeEventListener('icegatheringstatechange', check);
         resolve();
       };
@@ -54,7 +61,7 @@
         if (connection.iceGatheringState === 'complete') done();
       };
       connection.addEventListener('icegatheringstatechange', check);
-      setTimeout(done, 15000);
+      check();
     });
   }
 
