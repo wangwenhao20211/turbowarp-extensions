@@ -1825,7 +1825,7 @@ var WebRtcManualPairingExtension = class {
 	getInfo() {
 		const info = {
 			id: extensionConfig.id,
-			docsURI: "https://kubohiroya.github.io/turbowarp-webrtc/",
+			docsURI: "https://turbowarp-extensions.pages.dev/turbowarp-webrtc",
 			blockIconURI: extensionConfig.blockIconURI,
 			name: block_definitions_default.extensionName,
 			blocks: blockDefinitions.map((block) => this.toScratchBlock(block)),
