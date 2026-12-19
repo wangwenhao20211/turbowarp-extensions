@@ -73,8 +73,13 @@
     createPeer(name) {
       name = peerName(name);
       this.closePeer(name);
-      // LAN-only: no public STUN server and no TURN relay.
-      const connection = new RTCPeerConnection({ iceServers: [] });
+      // Public STUN helps peers discover reachable addresses. No TURN relay is configured.
+      const connection = new RTCPeerConnection({
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun.cloudflare.com:3478' }
+        ]
+      });
       const record = { connection, channel: null, offer: '', answer: '' };
       connection.ondatachannel = event => this.attachChannel(record, event.channel);
       this.peers.set(name, record);
